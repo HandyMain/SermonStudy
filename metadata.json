@@ -1,0 +1,7 @@
+{
+  "name": "Gemini Bible Study Assistant",
+  "description": "An AI-powered Bible study application that provides in-depth analysis of scriptures. Select a book, chapter, and verse to generate a detailed study guide including explanations, cross-references, key takeaways, and historical facts, all grounded with web sources.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

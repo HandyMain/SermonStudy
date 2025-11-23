@@ -17,6 +17,8 @@ export interface GroundingChunk {
 export interface HistoryItem {
   type: 'lookup' | 'search';
   value: string;
+  cachedResult?: string;
+  cachedSources?: GroundingChunk[];
 }
 
 export interface Heading {

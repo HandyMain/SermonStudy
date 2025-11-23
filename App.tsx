@@ -1,10 +1,10 @@
-
 import React, { useState, useMemo, useEffect } from 'react';
 import { bookChapters } from './constants';
 import { generateStudyGuide, searchTopic, generateAudioSummary, generateVisualMeditation, playAudio, createChatSession, generateTranslations, generateQuiz } from './services/geminiService';
 import { GroundingChunk, HistoryItem, TranslationItem, QuizQuestion } from './types';
 import StudyResult from './components/StudyResult';
 import LoadingSpinner from './components/LoadingSpinner';
+import SkeletonLoader from './components/SkeletonLoader';
 import ErrorMessage from './components/ErrorMessage';
 import HistoryList from './components/HistoryList';
 import ChatInterface from './components/ChatInterface';
@@ -12,6 +12,7 @@ import BibleNavigator from './components/BibleNavigator';
 import LiveSermon from './components/LiveSermon';
 import TranslationView from './components/TranslationView';
 import QuizView from './components/QuizView';
+import DailyDevotional from './components/DailyDevotional';
 import { Chat } from '@google/genai';
 
 type TextSize = 'sm' | 'base' | 'lg' | 'xl';
@@ -60,7 +61,9 @@ const App: React.FC = () => {
   }, []);
 
   const addToHistory = (newItem: HistoryItem) => {
-    const updatedHistory = [newItem, ...history.filter(item => item.value !== newItem.value)].slice(0, MAX_HISTORY);
+    // Check if duplicate
+    const filteredHistory = history.filter(item => item.value !== newItem.value);
+    const updatedHistory = [newItem, ...filteredHistory].slice(0, MAX_HISTORY);
     setHistory(updatedHistory);
     localStorage.setItem('bibleStudyHistory', JSON.stringify(updatedHistory));
   };
@@ -80,14 +83,18 @@ const App: React.FC = () => {
   const handleStudy = async (book?: string, chapter?: string, verse?: string) => {
     const b = book || selectedBook;
     const c = chapter || selectedChapter;
-    // verse can be empty string for whole chapter
     const v = verse !== undefined ? verse : selectedVerse;
     
-    if (!b || !c) return;
-
-    let ref = `${b} ${c}`;
-    if (v) {
-        ref += `:${v}`;
+    // Allow study if called from DailyDevotional (where b,c,v might be pre-parsed string) or from navigation
+    let ref = '';
+    
+    if (book && !chapter) {
+        // Assume book is full ref (e.g. "John 3:16")
+        ref = book;
+    } else {
+        if (!b || !c) return;
+        ref = `${b} ${c}`;
+        if (v) ref += `:${v}`;
     }
 
     executeStudy(ref, () => generateStudyGuide(ref), 'lookup');
@@ -104,11 +111,22 @@ const App: React.FC = () => {
     clearResults();
     try {
       const response = await apiCall();
-      setStudyResult(response.text);
-      setSources(response.candidates?.[0]?.groundingMetadata?.groundingChunks || []);
-      addToHistory({ type, value });
+      const text = response.text;
+      const grounding = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+      
+      setStudyResult(text);
+      setSources(grounding);
+      
+      // Cache the result in history
+      addToHistory({ 
+          type, 
+          value, 
+          cachedResult: text, 
+          cachedSources: grounding 
+      });
+
       setCurrentContext(value);
-      setChatSession(createChatSession()); // Initialize chat with new context
+      setChatSession(createChatSession()); 
     } catch (err) {
       setError('Failed to generate study content. Please try again.');
     } finally {
@@ -120,7 +138,6 @@ const App: React.FC = () => {
     if (!studyResult) return;
     setIsAudioLoading(true);
     try {
-        // Strip markdown roughly for TTS to avoid reading symbols
         const cleanText = studyResult.replace(/[#*`]/g, '').substring(0, 1000); 
         const audioBase64 = await generateAudioSummary(cleanText);
         if (audioBase64) {
@@ -176,19 +193,28 @@ const App: React.FC = () => {
   };
 
   const handleHistoryClick = (item: HistoryItem) => {
+      // Use cached result if available
+      if (item.cachedResult) {
+          setStudyResult(item.cachedResult);
+          setSources(item.cachedSources || []);
+          setCurrentContext(item.value);
+          setChatSession(createChatSession());
+          setActiveTab(item.type);
+          
+          if (item.type === 'lookup') {
+             // Basic parsing to try and populate the dropdowns
+             const parts = item.value.split(' ');
+             if (parts.length >= 2) {
+                 setSelectedBook(parts[0]); // Simple assumption
+             }
+          } else {
+              setSearchQuery(item.value);
+          }
+          return;
+      }
+
       if (item.type === 'lookup') {
-          // Parse "Book Chapter:Verse" or "Book Chapter"
-          const lastSpaceIndex = item.value.lastIndexOf(' ');
-          const bookPart = item.value.substring(0, lastSpaceIndex);
-          const refPart = item.value.substring(lastSpaceIndex + 1);
-          
-          const [chapter, verse] = refPart.split(':');
-          
-          setSelectedBook(bookPart);
-          setSelectedChapter(chapter);
-          setSelectedVerse(verse || '');
-          setActiveTab('lookup');
-          handleStudy(bookPart, chapter, verse || '');
+          handleStudy(item.value);
       } else {
           setSearchQuery(item.value);
           setActiveTab('search');
@@ -204,14 +230,14 @@ const App: React.FC = () => {
       <header className="bg-slate-950/50 backdrop-blur-md border-b border-white/5 sticky top-0 z-50">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-serif font-bold">G</div>
+                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-serif font-bold text-xl shadow-lg shadow-indigo-500/30">G</div>
                   <h1 className="text-xl font-bold tracking-tight text-white"><span className="text-indigo-400">Gemini</span> Bible Study</h1>
               </div>
               {studyResult && activeTab !== 'live' && (
-                 <div className="hidden sm:flex items-center gap-2 bg-white/5 rounded-full p-1">
-                    <button onClick={() => setTextSize('sm')} className={`w-8 h-8 rounded-full text-xs flex items-center justify-center ${textSize === 'sm' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>A</button>
-                    <button onClick={() => setTextSize('base')} className={`w-8 h-8 rounded-full text-sm flex items-center justify-center ${textSize === 'base' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>A</button>
-                    <button onClick={() => setTextSize('lg')} className={`w-8 h-8 rounded-full text-base flex items-center justify-center ${textSize === 'lg' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>A</button>
+                 <div className="hidden sm:flex items-center gap-2 bg-white/5 rounded-full p-1 border border-white/5">
+                    <button onClick={() => setTextSize('sm')} className={`w-8 h-8 rounded-full text-xs flex items-center justify-center transition-all ${textSize === 'sm' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>A</button>
+                    <button onClick={() => setTextSize('base')} className={`w-8 h-8 rounded-full text-sm flex items-center justify-center transition-all ${textSize === 'base' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>A</button>
+                    <button onClick={() => setTextSize('lg')} className={`w-8 h-8 rounded-full text-base flex items-center justify-center transition-all ${textSize === 'lg' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>A</button>
                  </div>
               )}
           </div>
@@ -221,15 +247,15 @@ const App: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
           
           {/* Main Navigation Tabs */}
-          <div className="flex justify-center mb-8">
-              <div className="bg-white/5 backdrop-blur-lg p-1 rounded-2xl flex gap-1 border border-white/10 shadow-xl">
+          <div className="flex justify-center mb-10">
+              <div className="bg-slate-900/80 backdrop-blur-lg p-1.5 rounded-2xl flex gap-1 border border-white/10 shadow-2xl">
                   {['lookup', 'search', 'live'].map((tab) => (
                       <button
                           key={tab}
                           onClick={() => setActiveTab(tab as any)}
                           className={`px-6 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 ${
                               activeTab === tab 
-                              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50' 
+                              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50 scale-105' 
                               : 'text-slate-400 hover:text-white hover:bg-white/5'
                           }`}
                       >
@@ -259,7 +285,7 @@ const App: React.FC = () => {
                                     disabled={isLoading}
                                 />
                                 
-                                <button onClick={() => handleStudy()} disabled={!selectedBook || !selectedChapter || isLoading} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-indigo-900/20 flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                                <button onClick={() => handleStudy()} disabled={!selectedBook || !selectedChapter || isLoading} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-indigo-900/20 flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-indigo-500/40">
                                     {isLoading ? <LoadingSpinner /> : 'Reveal Insight'}
                                 </button>
                             </div>
@@ -267,9 +293,9 @@ const App: React.FC = () => {
                             <div className="space-y-6">
                                 <div>
                                     <label className="block text-xs font-semibold text-indigo-200 uppercase tracking-wider mb-2">Topic</label>
-                                    <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSearch()} placeholder="e.g. Grace, Peter's Denial" className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-lg text-white focus:ring-2 focus:ring-indigo-500 outline-none backdrop-blur-sm" />
+                                    <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSearch()} placeholder="e.g. Grace, Peter's Denial" className="w-full px-4 py-4 bg-slate-800/50 border border-slate-700 rounded-xl text-white focus:ring-2 focus:ring-indigo-500 outline-none backdrop-blur-sm shadow-inner" />
                                 </div>
-                                <button onClick={() => handleSearch()} disabled={!searchQuery.trim() || isLoading} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-indigo-900/20 flex justify-center items-center gap-2 disabled:opacity-50">
+                                <button onClick={() => handleSearch()} disabled={!searchQuery.trim() || isLoading} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-indigo-900/20 flex justify-center items-center gap-2 disabled:opacity-50">
                                     {isLoading ? <LoadingSpinner /> : 'Deep Search'}
                                 </button>
                             </div>
@@ -284,9 +310,9 @@ const App: React.FC = () => {
                     {error && <ErrorMessage message={error} />}
                     
                     {isLoading && (
-                        <div className="flex flex-col items-center justify-center py-20 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl">
-                             <LoadingSpinner />
-                             <p className="mt-4 text-indigo-200 font-medium animate-pulse">Consulting the archives...</p>
+                        <div className="animate-fade-in">
+                             <SkeletonLoader />
+                             <p className="mt-4 text-center text-indigo-300 animate-pulse text-sm uppercase tracking-widest font-bold">Consulting the Archives...</p>
                         </div>
                     )}
 
@@ -353,7 +379,7 @@ const App: React.FC = () => {
                                         <div className="relative group">
                                             <img src={generatedImage} alt="Visual Meditation" className="rounded-xl shadow-2xl max-w-full max-h-[600px] border border-white/10" />
                                             <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-xl">
-                                                <a href={generatedImage} download="visual-meditation.png" className="bg-white text-black px-4 py-2 rounded-full font-bold">Download</a>
+                                                <a href={generatedImage} download="visual-meditation.png" className="bg-white text-black px-6 py-3 rounded-full font-bold shadow-lg hover:scale-105 transition-transform">Download Art</a>
                                             </div>
                                         </div>
                                     ) : isImageLoading ? (
@@ -363,6 +389,11 @@ const App: React.FC = () => {
                                         </div>
                                     ) : (
                                         <div className="text-center">
+                                            <div className="w-20 h-20 bg-purple-600/20 rounded-full flex items-center justify-center mx-auto mb-6 text-purple-400">
+                                                <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                            </div>
+                                            <h3 className="text-xl font-bold text-white mb-2">Visual Meditation</h3>
+                                            <p className="text-slate-400 mb-8 max-w-md">Generate a unique, AI-painted scene or symbolic representation of this scripture to aid in your reflection.</p>
                                             <button onClick={handleGenerateImage} className="bg-purple-600 hover:bg-purple-500 text-white px-8 py-4 rounded-xl font-bold shadow-lg shadow-purple-900/30 transition-transform hover:scale-105">
                                                 Generate Visual Meditation
                                             </button>
@@ -392,15 +423,13 @@ const App: React.FC = () => {
                     )}
 
                     {!isLoading && !studyResult && !error && (
-                        <div className="h-full flex flex-col items-center justify-center text-slate-500 py-20 bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl border-dashed">
-                            <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6">
-                                <svg className="w-10 h-10 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v11.494m-9-5.747h18" />
-                                </svg>
+                        <>
+                            <DailyDevotional onStudy={(ref) => handleStudy(ref)} />
+                            
+                            <div className="text-center text-slate-500 py-12">
+                                <p className="text-sm">Select a book or search a topic to begin.</p>
                             </div>
-                            <h3 className="text-xl font-bold text-slate-300 mb-2">Begin Your Study</h3>
-                            <p className="max-w-md text-center">Select a book, chapter, and verse from the left, or enter a topic to discover deep biblical insights.</p>
-                        </div>
+                        </>
                     )}
                 </div>
               </div>

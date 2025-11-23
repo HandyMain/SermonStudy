@@ -15,10 +15,21 @@ const LiveSermon: React.FC = () => {
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Load persisted notes
+    const savedNotes = localStorage.getItem('sermon_notes_draft');
+    if (savedNotes) {
+        setNotes(savedNotes);
+    }
+    
     return () => {
       if (disconnectRef.current) disconnectRef.current();
     };
   }, []);
+
+  // Save notes on change (simple debounce logic could be added here for performance)
+  useEffect(() => {
+      localStorage.setItem('sermon_notes_draft', notes);
+  }, [notes]);
 
   useEffect(() => {
       transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -36,7 +47,6 @@ const LiveSermon: React.FC = () => {
           onStatusChange: (s) => setStatus(s),
           onVolume: (v) => setVolume(v),
           onTranscript: (text, isFinal) => {
-             // Basic placeholder if we enable transcription later
              if (isFinal) {
                  setTranscript(prev => [...prev, currentTranscript]);
                  setCurrentTranscript('');
@@ -150,8 +160,9 @@ const LiveSermon: React.FC = () => {
       {/* Middle Col: Smart Notes */}
       <div className="lg:col-span-4 flex flex-col h-full">
          <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-xl flex-1 flex flex-col">
-            <div className="p-4 border-b border-white/10 bg-black/20">
+            <div className="p-4 border-b border-white/10 bg-black/20 flex justify-between">
                 <h3 className="font-bold text-indigo-300 uppercase tracking-wider text-xs">Smart Notes</h3>
+                <span className="text-[10px] text-slate-500 uppercase">Auto-saved</span>
             </div>
             <textarea
                 value={notes}

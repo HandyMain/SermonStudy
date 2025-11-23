@@ -149,7 +149,7 @@ const BibleNavigator: React.FC<BibleNavigatorProps> = ({
        <button 
          onClick={toggleOpen}
          disabled={disabled}
-         className="w-full bg-slate-800/50 border border-slate-700 hover:bg-slate-800 hover:border-indigo-500/50 transition-all rounded-xl p-4 text-left flex items-center justify-between group outline-none focus:ring-2 focus:ring-indigo-500/50"
+         className="w-full bg-slate-800/50 border border-slate-700 hover:bg-slate-800 hover:border-indigo-500/50 transition-all rounded-xl p-4 text-left flex items-center justify-between group outline-none focus:ring-2 focus:ring-indigo-500/50 min-h-[56px]"
        >
           <span className={`text-lg font-medium truncate ${selectedBook ? 'text-white' : 'text-slate-400'}`}>
             {getLabel()}
@@ -248,7 +248,7 @@ const BibleNavigator: React.FC<BibleNavigatorProps> = ({
                             <button 
                                 key={b} 
                                 onClick={() => handleBookSelect(b)}
-                                className={`text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 border border-transparent ${selectedBook === b ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/20' : 'text-slate-300 bg-white/5 hover:bg-white/10 hover:border-white/10'}`}
+                                className={`text-left px-3 py-3 rounded-lg text-sm font-medium transition-all duration-200 border border-transparent min-h-[44px] ${selectedBook === b ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/20' : 'text-slate-300 bg-white/5 hover:bg-white/10 hover:border-white/10'}`}
                             >
                                 {b}
                             </button>
@@ -267,7 +267,7 @@ const BibleNavigator: React.FC<BibleNavigatorProps> = ({
                                 <button 
                                     key={c} 
                                     onClick={() => handleItemClick(c, 'chapter')}
-                                    className={`h-10 w-full flex items-center justify-center rounded-lg text-sm font-medium transition-all duration-200 
+                                    className={`h-12 w-full flex items-center justify-center rounded-lg text-sm font-medium transition-all duration-200 
                                         ${isSelected || isRangeStart ? 'bg-indigo-600 text-white shadow-lg' : 
                                           inRange ? 'bg-indigo-600/50 text-white border border-indigo-500/50' :
                                           'text-slate-300 bg-white/5 hover:bg-white/10'}
@@ -291,7 +291,7 @@ const BibleNavigator: React.FC<BibleNavigatorProps> = ({
                                 <button 
                                     key={v} 
                                     onClick={() => handleItemClick(v, 'verse')}
-                                    className={`h-10 w-full flex items-center justify-center rounded-lg text-sm font-medium transition-all duration-200 
+                                    className={`h-12 w-full flex items-center justify-center rounded-lg text-sm font-medium transition-all duration-200 
                                         ${isSelected || isRangeStart ? 'bg-indigo-600 text-white shadow-lg' : 
                                           inRange ? 'bg-indigo-600/50 text-white border border-indigo-500/50' :
                                           'text-slate-300 bg-white/5 hover:bg-white/10'}
